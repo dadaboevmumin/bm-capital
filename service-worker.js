@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bm-capital-shell-v2';
+const CACHE_NAME = 'bm-capital-shell-v3';
 const APP_SHELL = [
   './',
   './index.html',

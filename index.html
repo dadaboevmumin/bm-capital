@@ -124,22 +124,19 @@ body.light .tool-btn{background:#fff;color:#172338}
  </section>
 
  <section class="section" id="page-calculator">
-  <div class="notice">Position sizing calculator preview. Contract specifications vary by broker and instrument — confirm pip size and pip value before placing a live trade.</div>
+  <div class="notice">XAUUSD sizing assumption: 1 pip = $0.01 price movement and 1.00 standard lot = $1 per pip (100 oz contract). Check your broker's gold contract specification before trading.</div>
   <div class="grid two-col">
-   <div class="card"><div class="card-head"><div><div class="card-title">Position parameters</div><div class="card-note">Calculate volume from your risk limit</div></div></div>
+   <div class="card">
+    <div class="card-head"><div><div class="card-title">XAUUSD Position Calculator</div><div class="card-note">Enter your balance, risk and stop-loss distance</div></div><span class="pill">XAUUSD</span></div>
     <div class="form-grid two">
-     <div class="field"><label>Account balance ($)</label><input id="cBalance" type="number" value="10000" min="0"></div>
-     <div class="field"><label>Risk (%)</label><input id="cRisk" type="number" value="1" min="0" step=".1"></div>
-     <div class="field"><label>Instrument</label><input id="cSymbol" value="EURUSD"></div>
-     <div class="field"><label>Direction</label><select id="cDirection"><option>BUY</option><option>SELL</option></select></div>
-     <div class="field"><label>Entry price</label><input id="cEntry" type="number" value="1.08500" step="any"></div>
-     <div class="field"><label>Stop loss price</label><input id="cStop" type="number" value="1.08200" step="any"></div>
-     <div class="field"><label>Take profit price</label><input id="cTarget" type="number" value="1.09100" step="any"></div>
-     <div class="field"><label>Pip size</label><input id="cPipSize" type="number" value="0.0001" step="any"><small>Example: 0.0001 for most non-JPY FX pairs</small></div>
-     <div class="field"><label>Pip value per 1.00 lot ($)</label><input id="cPipValue" type="number" value="10" step="any"></div>
+     <div class="field"><label>Instrument</label><input value="XAUUSD" readonly></div>
+     <div class="field"><label>Account balance ($)</label><input id="cBalance" type="number" value="1000" min="0" step="any" inputmode="decimal"></div>
+     <div class="field"><label>Risk (%)</label><input id="cRisk" type="number" value="1" min="0" max="100" step="0.1" inputmode="decimal"></div>
+     <div class="field"><label>Stop loss (pips)</label><input id="cSLPips" type="number" value="300" min="0" step="any" inputmode="decimal"></div>
+     <div class="field"><label>Take profit (pips) — optional</label><input id="cTPPips" type="number" value="600" min="0" step="any" inputmode="decimal"></div>
     </div>
    </div>
-   <div class="card"><div class="card-head"><div><div class="card-title">Calculation results</div><div class="card-note">Estimated values before fees and slippage</div></div></div><div class="result-box" id="calcResults"></div></div>
+   <div class="card"><div class="card-head"><div><div class="card-title">Calculation results</div><div class="card-note">Estimated position size before fees and slippage</div></div></div><div class="result-box" id="calcResults" aria-live="polite"></div></div>
   </div>
  </section>
 
@@ -332,8 +329,18 @@ $('accountForm').onsubmit=e=>{e.preventDefault();let id=$('aId').value||('acc_'+
 window.editAccount=id=>openAccount(account(id));window.deleteAccount=id=>{if(state.trades.some(t=>t.accountId===id)){alert('This account has trades. Delete or reassign its trades first.');return}if(confirm('Delete this account?')){state.accounts=state.accounts.filter(a=>a.id!==id);save()}};
 window.useAccount=id=>{$('globalAccount').value=id;$('journalAccount').value=id;go('journal');render()};
 $('globalAccount').onchange=render;$('journalAccount').onchange=render;$('journalResult').onchange=render;$('journalSearch').oninput=render;
-function calcPosition(){let bal=+$('cBalance').value||0,risk=+$('cRisk').value||0,entry=+$('cEntry').value,sl=+$('cStop').value,tp=+$('cTarget').value,pip=+$('cPipSize').value,pv=+$('cPipValue').value,dir=$('cDirection').value,dist=Math.abs(entry-sl)/(pip||1),tpdist=Math.abs(tp-entry)/(pip||1),riskCash=bal*risk/100,lots=dist&&pv?riskCash/(dist*pv):0,rr=dist?tpdist/dist:0;$('calcResults').innerHTML=`<div class="result-row"><span>Risk amount</span><strong>${money(riskCash)}</strong></div><div class="result-row"><span>Stop loss distance</span><strong>${num(dist,1)} pips</strong></div><div class="result-row"><span>Take profit distance</span><strong>${num(tpdist,1)} pips</strong></div><div class="result-row"><span>Risk / Reward</span><strong>${num(rr,2)}R</strong></div><div class="result-row"><span>Suggested lot size</span><strong class="positive">${num(lots,3)} lots</strong></div><div class="result-row"><span>Estimated target profit</span><strong class="positive">${money(tpdist*pv*lots)}</strong></div><div class="result-row"><span>Estimated stop loss</span><strong class="negative">${money(-dist*pv*lots)}</strong></div>`}
-['cBalance','cRisk','cEntry','cStop','cTarget','cPipSize','cPipValue','cDirection'].forEach(id=>$(id).addEventListener('input',calcPosition));
+function calcPosition(){
+ const bal=Number($('cBalance').value),risk=Number($('cRisk').value),slPips=Number($('cSLPips').value),tpRaw=$('cTPPips').value,tpPips=tpRaw===''?null:Number(tpRaw),pipValuePerLot=1,lotStep=0.01;
+ const box=$('calcResults');
+ if(!Number.isFinite(bal)||bal<=0||!Number.isFinite(risk)||risk<=0||risk>100||!Number.isFinite(slPips)||slPips<=0||(tpPips!==null&&(!Number.isFinite(tpPips)||tpPips<0))){box.innerHTML='<div class="empty"><b>Enter valid values</b>Balance and stop-loss pips must be greater than zero. Risk must be between 0 and 100%.</div>';return;}
+ const riskBudget=bal*risk/100;
+ const rawLots=riskBudget/(slPips*pipValuePerLot);
+ const lots=Math.floor((rawLots+1e-10)/lotStep)*lotStep;
+ const actualRisk=lots*slPips*pipValuePerLot;
+ const targetProfit=tpPips===null?null:lots*tpPips*pipValuePerLot;
+ box.innerHTML=`<div class="result-row"><span>Suggested lot size</span><strong class="positive" style="font-size:22px">${lots.toFixed(2)} lots</strong></div><div class="result-row"><span>Risk budget (${risk}%)</span><strong>${money(riskBudget)}</strong></div><div class="result-row"><span>Estimated loss at SL (${slPips} pips)</span><strong class="negative">-${money(actualRisk)}</strong></div><div class="result-row"><span>Stop loss distance</span><strong>${num(slPips,1)} pips</strong></div>${tpPips===null?'':`<div class="result-row"><span>Estimated profit at TP (${num(tpPips,1)} pips)</span><strong class="positive">+${money(targetProfit)}</strong></div><div class="result-row"><span>Risk / Reward</span><strong>${num(tpPips/slPips,2)}R</strong></div>`}<div class="card-note" style="margin-top:10px">Calculation assumes $1 per pip per 1.00 lot on XAUUSD and rounds volume down to 0.01 lot.</div>`;
+}
+['cBalance','cRisk','cSLPips','cTPPips'].forEach(id=>$(id).addEventListener('input',calcPosition));
 $('exportBtn').onclick=()=>{let blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='bm-trading-journal-backup.json';a.click();URL.revokeObjectURL(a.href)};
 
 
@@ -349,11 +356,10 @@ const translations = {
  "Equity performance":"Динамика капитала","Cumulative realized P/L · selected accounts":"Накопленный результат · выбранные счета",
  "Trading summary":"Сводка торговли","Closed trades only":"Только закрытые сделки","Recent trades":"Последние сделки","View journal →":"Открыть журнал →",
  "Your equity curve will appear after you log trades.":"График капитала появится после добавления сделок.",
- "Position parameters":"Параметры позиции","Calculate volume from your risk limit":"Расчёт объёма на основе допустимого риска",
+ "Position parameters":"Параметры позиции","Calculate volume from your risk limit":"Расчёт объёма на основе допустимого риска","XAUUSD Position Calculator":"Калькулятор XAUUSD","Enter your balance, risk and stop-loss distance":"Укажи баланс, риск и расстояние до Stop Loss",
  "Account balance ($)":"Баланс счёта ($)","Risk (%)":"Риск (%)","Instrument":"Инструмент","Direction":"Направление",
- "Entry price":"Цена входа","Stop loss price":"Цена Stop Loss","Take profit price":"Цена Take Profit",
- "Pip size":"Размер пункта (pip)","Pip value per 1.00 lot ($)":"Стоимость pip на 1.00 лот ($)",
- "Calculation results":"Результаты расчёта","Estimated values before fees and slippage":"Оценка без комиссий и проскальзывания",
+ "Stop loss (pips)":"Stop Loss (пипсы)","Take profit (pips) — optional":"Take Profit (пипсы) — необязательно",
+ "Calculation results":"Результаты расчёта","Estimated position size before fees and slippage":"Расчёт объёма без комиссий и проскальзывания","Suggested lot size":"Рекомендуемый лот","Risk budget":"Бюджет риска","Estimated loss at SL":"Убыток при SL","Stop loss distance":"Расстояние Stop Loss","Estimated profit at TP":"Прибыль при TP","Risk / Reward":"Риск / прибыль","Enter valid values":"Введи корректные значения","Balance and stop-loss pips must be greater than zero. Risk must be between 0 and 100%.":"Баланс и SL в пипсах должны быть больше нуля. Риск должен быть от 0 до 100%.",
  "Your trading accounts":"Ваши торговые счета","Keep each account's trades and performance separate.":"История сделок и статистика каждого счёта отдельно.",
  "＋ Create account":"＋ Создать счёт","Create account":"Создать счёт","Trade history":"История сделок",
  "One position = one trade · partial closes are not modeled.":"Одна позиция = одна сделка · частичное закрытие не предусмотрено.",

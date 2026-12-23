@@ -289,7 +289,19 @@ $('deepStats').innerHTML=[['Total trades',s.count],['Winners',s.wins.length],['L
 }
 
 let calendarCursor = new Date();
-let selectedCalendarDate = new Date().toISOString().slice(0,10);
+function localDateKey(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
+function tradeDateKey(value){
+ const raw=String(value??'').trim();
+ if(!raw)return '';
+ // Keep ISO calendar dates as written; do not let timezone conversion shift the day.
+ const iso=raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+ if(iso)return `${iso[1]}-${iso[2]}-${iso[3]}`;
+ // Also support dates stored as DD/MM/YY or DD.MM.YYYY.
+ const dmy=raw.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})/);
+ if(dmy){let yy=Number(dmy[3]);if(yy<100)yy+=2000;return `${yy}-${String(Number(dmy[2])).padStart(2,'0')}-${String(Number(dmy[1])).padStart(2,'0')}`;}
+ const d=new Date(raw);return Number.isNaN(d.getTime())?'':localDateKey(d);
+}
+let selectedCalendarDate = localDateKey(new Date());
 function renderNewSections(){
  const all=filteredTrades();
  const rated=all.filter(t=>t.plan||t.execution||t.riskDiscipline);
@@ -303,7 +315,7 @@ function renderNewSections(){
  $('calMonth').textContent=calendarCursor.toLocaleDateString(currentLang==='RU'?'ru-RU':'en-US',{month:'long',year:'numeric'});
  const first=new Date(y,m,1),offset=(first.getDay()+6)%7,days=new Date(y,m+1,0).getDate();
  const names=currentLang==='RU'?['Пн','Вт','Ср','Чт','Пт','Сб','Вс']:['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
- const byDay={};all.forEach(t=>{const d=t.date.slice(0,10);(byDay[d] ||= []).push({t,...calc(t)})});
+ const byDay={};all.forEach(t=>{const d=tradeDateKey(t.date);if(d)(byDay[d] ||= []).push({t,...calc(t)})});
  let cells=names.map(n=>`<div style="text-align:center;color:var(--muted);font-size:11px;padding:8px">${n}</div>`).join('');
  for(let i=0;i<offset;i++)cells+='<div></div>';
  for(let day=1;day<=days;day++){
